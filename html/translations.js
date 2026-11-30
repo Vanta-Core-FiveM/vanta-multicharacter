@@ -1,5 +1,5 @@
 /**
- * Translations utility for QB-Multicharacter
+ * Translations utility for Vanta Multicharacter
  * Handles all translation functionality in one place
  */
 

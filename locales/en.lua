@@ -3,6 +3,7 @@ local Translations = {
         ["char_deleted"] = "Character deleted!",
         ["deleted_other_char"] = "You successfully deleted the character with citizen id %{citizenid}.",
         ["forgot_citizenid"] = "You forgot to input a citizen id!",
+        ["invalid_character"] = "That character could not be created. Check the name (2-16 characters), birth date and nationality.",
     },
 
     commands = {
@@ -19,7 +20,7 @@ local Translations = {
     },
 
     misc = {
-        ["droppedplayer"] = "You have disconnected from QBCore"
+        ["droppedplayer"] = "You have disconnected from the server"
     },
 
     ui = {

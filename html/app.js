@@ -36,11 +36,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 this.selectedCharacter = idx;
 
                 if (this.characters[idx] !== undefined) {
-                    axios.post("https://qb-multicharacter/cDataPed", {
+                    axios.post(`https://${GetParentResourceName()}/cDataPed`, {
                         cData: this.characters[idx],
                     });
                 } else {
-                    axios.post("https://qb-multicharacter/cDataPed", {});
+                    axios.post(`https://${GetParentResourceName()}/cDataPed`, {});
                     // For empty slots, immediately show the registration form
                     if (type === "empty") {
                         this.resetRegisterData();
@@ -64,7 +64,7 @@ document.addEventListener("DOMContentLoaded", () => {
             delete_character: function () {
                 if (this.show.delete) {
                     this.show.delete = false;
-                    axios.post("https://qb-multicharacter/removeCharacter", {
+                    axios.post(`https://${GetParentResourceName()}/removeCharacter`, {
                         citizenid: this.characters[this.selectedCharacter].citizenid,
                     });
                     setTimeout(() => {
@@ -77,7 +77,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     var data = this.characters[this.selectedCharacter];
 
                     if (data !== undefined) {
-                        axios.post("https://qb-multicharacter/selectCharacter", {
+                        axios.post(`https://${GetParentResourceName()}/selectCharacter`, {
                             cData: data,
                         });
                         setTimeout(() => {
@@ -114,7 +114,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (validationResult.isValid) {
                     this.show.register = false;
 
-                    axios.post("https://qb-multicharacter/createNewCharacter", {
+                    axios.post(`https://${GetParentResourceName()}/createNewCharacter`, {
                         firstname: registerData.firstname,
                         lastname: registerData.lastname,
                         nationality: registerData.nationality,
@@ -185,14 +185,14 @@ document.addEventListener("DOMContentLoaded", () => {
                             }, 500);
 
                             setTimeout(() => {
-                                axios.post("https://qb-multicharacter/setupCharacters");
+                                axios.post(`https://${GetParentResourceName()}/setupCharacters`);
                                 setTimeout(() => {
                                     clearInterval(DotsInterval);
                                     loadingProgress = 0;
                                     this.loadingText = this.translate("retrieving_playerdata");
                                     this.show.loading = false;
                                     this.show.characters = true;
-                                    axios.post("https://qb-multicharacter/removeBlur");
+                                    axios.post(`https://${GetParentResourceName()}/removeBlur`);
                                 }, 2000);
                             }, 2000);
                         }

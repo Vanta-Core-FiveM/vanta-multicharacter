@@ -1,7 +1,7 @@
 local cam = nil
 local charPed = nil
 local loadScreenCheckState = false
-local QBCore = exports['qb-core']:GetCoreObject({ 'Functions' })
+local Core = exports['vanta-core']:GetCoreObject({ 'Functions', 'Config' })
 local cached_player_skins = {}
 
 local randommodels = { -- models possible to load when choosing empty slot
@@ -15,7 +15,7 @@ CreateThread(function()
     while true do
         Wait(0)
         if NetworkIsSessionStarted() then
-            TriggerEvent('qb-multicharacter:client:chooseChar')
+            TriggerEvent('vanta-multicharacter:client:chooseChar')
             return
         end
     end
@@ -37,6 +37,7 @@ local function initializePedModel(model, data)
         end
         loadModel(model)
         charPed = CreatePed(2, model, Config.PedCoords.x, Config.PedCoords.y, Config.PedCoords.z - 0.98, Config.PedCoords.w, false, true)
+        SetModelAsNoLongerNeeded(model)
         SetPedComponentVariation(charPed, 0, 0, 0, 2)
         FreezeEntityPosition(charPed, false)
         SetEntityInvincible(charPed, true)
@@ -67,14 +68,18 @@ local function skyCam(bool)
     end
 end
 
-local function openCharMenu(bool)
-    QBCore.Functions.TriggerCallback('qb-multicharacter:server:GetNumberOfCharacters', function(result, countries)
-        local translations = {}
-        for k in pairs(Lang.fallback and Lang.fallback.phrases or Lang.phrases) do
-            if k:sub(0, ('ui.'):len()) then
-                translations[k:sub(('ui.'):len() + 1)] = Lang:t(k)
-            end
+local function getUiTranslations()
+    local translations = {}
+    for k in pairs(Lang.fallback and Lang.fallback.phrases or Lang.phrases) do
+        if k:sub(1, 3) == 'ui.' then -- the old check was always true and sent every phrase to the UI
+            translations[k:sub(4)] = Lang:t(k)
         end
+    end
+    return translations
+end
+
+local function openCharMenu(bool)
+    Core.Functions.TriggerCallback('vanta-multicharacter:server:GetNumberOfCharacters', function(result, countries)
         SetNuiFocus(bool, bool)
         SendNUIMessage({
             action = 'ui',
@@ -82,7 +87,7 @@ local function openCharMenu(bool)
             toggle = bool,
             nChar = result,
             enableDeleteButton = Config.EnableDeleteButton,
-            translations = translations,
+            translations = getUiTranslations(),
             countries = countries,
         })
         skyCam(bool)
@@ -93,15 +98,54 @@ local function openCharMenu(bool)
     end)
 end
 
+local function deletePreviewPed()
+    if charPed and DoesEntityExist(charPed) then
+        SetEntityAsMissionEntity(charPed, true, true)
+        DeleteEntity(charPed)
+    end
+    charPed = nil
+end
+
+-- Puts the player back where they logged out, inside their house or apartment if that's where they were.
+local function spawnAtLastLocation(coords)
+    local ped = PlayerPedId()
+    DoScreenFadeOut(500)
+    SetEntityCoords(ped, coords.x, coords.y, coords.z)
+    SetEntityHeading(ped, coords.w or coords.a or 0.0)
+    FreezeEntityPosition(ped, false)
+    SetEntityVisible(ped, true)
+
+    local insideMeta = Core.Functions.GetPlayerData().metadata['inside'] or {}
+    local apartment = insideMeta.apartment or {}
+    if insideMeta.house then
+        TriggerEvent('qb-houses:client:LastLocationHouse', insideMeta.house)
+    elseif apartment.apartmentType and apartment.apartmentId then
+        TriggerEvent('qb-apartments:client:LastLocationHouse', apartment.apartmentType, apartment.apartmentId)
+    end
+
+    TriggerServerEvent('Vanta:Server:OnPlayerLoaded')
+    Wait(2000)
+    DoScreenFadeIn(250)
+end
+
+-- Registers a client event under its Vanta name and, while Vanta Core's QBCore compatibility is on,
+-- under the old qb-multicharacter name that other qb resources still trigger (qb-houses does).
+local function registerEvent(name, handler)
+    RegisterNetEvent(name, handler)
+    if Core.Config.Compat and Core.Config.Compat.QBCore then
+        RegisterNetEvent((name:gsub('^vanta%-multicharacter:', 'qb-multicharacter:')), handler)
+    end
+end
+
 -- Events
 
-RegisterNetEvent('qb-multicharacter:client:closeNUIdefault', function() -- This event is only for no starting apartments
-    DeleteEntity(charPed)
+registerEvent('vanta-multicharacter:client:closeNUIdefault', function() -- This event is only for no starting apartments
+    deletePreviewPed()
     SetNuiFocus(false, false)
     DoScreenFadeOut(500)
     Wait(2000)
     SetEntityCoords(PlayerPedId(), Config.DefaultSpawn.x, Config.DefaultSpawn.y, Config.DefaultSpawn.z)
-    TriggerServerEvent('QBCore:Server:OnPlayerLoaded')
+    TriggerServerEvent('Vanta:Server:OnPlayerLoaded')
     TriggerServerEvent('qb-houses:server:SetInsideMeta', 0, false)
     TriggerServerEvent('qb-apartments:server:SetInsideMeta', 0, 0, false)
     Wait(500)
@@ -113,12 +157,12 @@ RegisterNetEvent('qb-multicharacter:client:closeNUIdefault', function() -- This 
     TriggerEvent('qb-clothes:client:CreateFirstCharacter')
 end)
 
-RegisterNetEvent('qb-multicharacter:client:closeNUI', function()
-    DeleteEntity(charPed)
+registerEvent('vanta-multicharacter:client:closeNUI', function()
+    deletePreviewPed()
     SetNuiFocus(false, false)
 end)
 
-RegisterNetEvent('qb-multicharacter:client:chooseChar', function()
+registerEvent('vanta-multicharacter:client:chooseChar', function()
     SetNuiFocus(false, false)
     DoScreenFadeOut(10)
     Wait(1000)
@@ -135,111 +179,73 @@ RegisterNetEvent('qb-multicharacter:client:chooseChar', function()
     openCharMenu(true)
 end)
 
-RegisterNetEvent('qb-multicharacter:client:spawnLastLocation', function(coords, cData)
-    QBCore.Functions.TriggerCallback('apartments:GetOwnedApartment', function(result)
-        if result then
-            TriggerEvent('apartments:client:SetHomeBlip', result.type)
-            local ped = PlayerPedId()
-            SetEntityCoords(ped, coords.x, coords.y, coords.z)
-            SetEntityHeading(ped, coords.w)
-            FreezeEntityPosition(ped, false)
-            SetEntityVisible(ped, true)
-            local PlayerData = QBCore.Functions.GetPlayerData()
-            local insideMeta = PlayerData.metadata['inside']
-            DoScreenFadeOut(500)
-
-            if insideMeta.house then
-                TriggerEvent('qb-houses:client:LastLocationHouse', insideMeta.house)
-            elseif insideMeta.apartment.apartmentType and insideMeta.apartment.apartmentId then
-                TriggerEvent('qb-apartments:client:LastLocationHouse', insideMeta.apartment.apartmentType, insideMeta.apartment.apartmentId)
-            else
-                SetEntityCoords(ped, coords.x, coords.y, coords.z)
-                SetEntityHeading(ped, coords.w)
-                FreezeEntityPosition(ped, false)
-                SetEntityVisible(ped, true)
-            end
-
-            TriggerServerEvent('QBCore:Server:OnPlayerLoaded')
-            Wait(2000)
-            DoScreenFadeIn(250)
+registerEvent('vanta-multicharacter:client:spawnLastLocation', function(coords, cData)
+    -- The apartment lookup is only for the home blip. It used to gate the whole spawn, so without
+    -- qb-apartments the player was left on a black screen.
+    if GetResourceState('qb-apartments') == 'started' then
+        local apartment = Core.Functions.TriggerCallback('apartments:GetOwnedApartment', cData.citizenid)
+        if apartment then
+            TriggerEvent('apartments:client:SetHomeBlip', apartment.type)
         end
-    end, cData.citizenid)
+    end
+    spawnAtLastLocation(coords)
 end)
 
 -- NUI Callbacks
 
-RegisterNUICallback('closeUI', function(_, cb)
-    local cData = data.cData
+local function playCharacter(cData)
     DoScreenFadeOut(10)
-    TriggerServerEvent('qb-multicharacter:server:loadUserData', cData)
-    openCharMenu(false)
-    SetEntityAsMissionEntity(charPed, true, true)
-    DeleteEntity(charPed)
+    TriggerServerEvent('vanta-multicharacter:server:loadUserData', cData and cData.citizenid)
+    deletePreviewPed()
     if Config.SkipSelection then
         SetNuiFocus(false, false)
         skyCam(false)
     else
         openCharMenu(false)
     end
-    cb('ok')
-end)
+end
 
-RegisterNUICallback('disconnectButton', function(_, cb)
-    SetEntityAsMissionEntity(charPed, true, true)
-    DeleteEntity(charPed)
-    TriggerServerEvent('qb-multicharacter:server:disconnect')
+RegisterNUICallback('closeUI', function(data, cb) -- the old handler read an undefined `data` and errored
+    playCharacter(data and data.cData)
     cb('ok')
 end)
 
 RegisterNUICallback('selectCharacter', function(data, cb)
-    local cData = data.cData
-    DoScreenFadeOut(10)
-    TriggerServerEvent('qb-multicharacter:server:loadUserData', cData)
-    openCharMenu(false)
-    SetEntityAsMissionEntity(charPed, true, true)
-    DeleteEntity(charPed)
+    playCharacter(data.cData)
+    cb('ok')
+end)
+
+RegisterNUICallback('disconnectButton', function(_, cb)
+    deletePreviewPed()
+    TriggerServerEvent('vanta-multicharacter:server:disconnect')
     cb('ok')
 end)
 
 RegisterNUICallback('cDataPed', function(nData, cb)
     local cData = nData.cData
-    SetEntityAsMissionEntity(charPed, true, true)
-    DeleteEntity(charPed)
+    deletePreviewPed()
     if cData ~= nil then
-        if not cached_player_skins[cData.citizenid] then
-            local temp_model = promise.new()
-            local temp_data = promise.new()
-
-            QBCore.Functions.TriggerCallback('qb-multicharacter:server:getSkin', function(model, data)
-                temp_model:resolve(model)
-                temp_data:resolve(data)
-            end, cData.citizenid)
-
-            local resolved_model = Citizen.Await(temp_model)
-            local resolved_data = Citizen.Await(temp_data)
-
-            cached_player_skins[cData.citizenid] = { model = resolved_model, data = resolved_data }
+        local cached = cached_player_skins[cData.citizenid]
+        if not cached then
+            local model, skin = Core.Functions.TriggerCallback('vanta-multicharacter:server:getSkin', cData.citizenid)
+            cached = { model = tonumber(model), skin = skin }
+            cached_player_skins[cData.citizenid] = cached
         end
 
-        local model = cached_player_skins[cData.citizenid].model
-        local data = cached_player_skins[cData.citizenid].data
-
-        model = model ~= nil and tonumber(model) or false
-
-        if model ~= nil then
-            initializePedModel(model, json.decode(data))
+        -- A character without a saved skin used to hit json.decode(nil) here and show no ped at all.
+        if cached.model then
+            initializePedModel(cached.model, cached.skin and json.decode(cached.skin))
         else
             initializePedModel()
         end
-        cb('ok')
     else
         initializePedModel()
-        cb('ok')
     end
+    cb('ok')
 end)
 
 RegisterNUICallback('setupCharacters', function(_, cb)
-    QBCore.Functions.TriggerCallback('qb-multicharacter:server:setupCharacters', function(result)
+    Core.Functions.TriggerCallback('vanta-multicharacter:server:setupCharacters', function(result)
         cached_player_skins = {}
         SendNUIMessage({
             action = 'setupCharacters',
@@ -262,14 +268,14 @@ RegisterNUICallback('createNewCharacter', function(data, cb)
     elseif cData.gender == Lang:t('ui.female') then
         cData.gender = 1
     end
-    TriggerServerEvent('qb-multicharacter:server:createCharacter', cData)
+    TriggerServerEvent('vanta-multicharacter:server:createCharacter', cData)
     Wait(500)
     cb('ok')
 end)
 
 RegisterNUICallback('removeCharacter', function(data, cb)
-    TriggerServerEvent('qb-multicharacter:server:deleteCharacter', data.citizenid)
-    DeletePed(charPed)
-    TriggerEvent('qb-multicharacter:client:chooseChar')
+    TriggerServerEvent('vanta-multicharacter:server:deleteCharacter', data.citizenid)
+    deletePreviewPed()
+    TriggerEvent('vanta-multicharacter:client:chooseChar')
     cb('ok')
 end)

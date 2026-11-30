@@ -1,217 +1,275 @@
-local QBCore = exports['qb-core']:GetCoreObject({ 'Functions', 'Commands', 'Player' })
-local sharedStarterItems = exports['qb-core']:GetShared('StarterItems')
+local Core = exports['vanta-core']:GetCoreObject({ 'Functions', 'Commands', 'Player', 'Config' })
+local sharedStarterItems = exports['vanta-core']:GetShared('StarterItems')
+local Integrations = Core.Config.Integrations
+local resourceName = GetCurrentResourceName()
 local hasDonePreloading = {}
-local Countries = json.decode(LoadResourceFile(GetCurrentResourceName(), '/countries.json'))
+local Countries = json.decode(LoadResourceFile(resourceName, '/countries.json'))
+local validCountries = {}
+for i = 1, #Countries do validCountries[Countries[i]] = true end
 
 -- Functions
 
-local function GiveStarterItems(source)
-    local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
+local function GiveStarterItems(src)
+    local Player = Core.Functions.GetPlayer(src)
+    if not Player or GetResourceState(Integrations.Inventory) ~= 'started' then return end
+    local charinfo = Player.PlayerData.charinfo
     for _, v in pairs(sharedStarterItems) do
         local info = {}
         if v.item == 'id_card' then
             info.citizenid = Player.PlayerData.citizenid
-            info.firstname = Player.PlayerData.charinfo.firstname
-            info.lastname = Player.PlayerData.charinfo.lastname
-            info.birthdate = Player.PlayerData.charinfo.birthdate
-            info.gender = Player.PlayerData.charinfo.gender
-            info.nationality = Player.PlayerData.charinfo.nationality
+            info.firstname = charinfo.firstname
+            info.lastname = charinfo.lastname
+            info.birthdate = charinfo.birthdate
+            info.gender = charinfo.gender
+            info.nationality = charinfo.nationality
         elseif v.item == 'driver_license' then
-            info.firstname = Player.PlayerData.charinfo.firstname
-            info.lastname = Player.PlayerData.charinfo.lastname
-            info.birthdate = Player.PlayerData.charinfo.birthdate
+            info.firstname = charinfo.firstname
+            info.lastname = charinfo.lastname
+            info.birthdate = charinfo.birthdate
             info.type = 'Class C Driver License'
         end
-        exports['qb-inventory']:AddItem(src, v.item, v.amount, false, info, 'qb-multicharacter:GiveStarterItems')
+        exports[Integrations.Inventory]:AddItem(src, v.item, v.amount, false, info, resourceName .. ':GiveStarterItems')
     end
 end
 
+-- Sends house and house-garage locations to the client; only when a housing resource is installed,
+-- because the houselocations table belongs to it.
 local function loadHouseData(src)
+    if GetResourceState('qb-houses') == 'missing' then return end
     local HouseGarages = {}
     local Houses = {}
-    local result = MySQL.query.await('SELECT * FROM houselocations', {})
-    if result[1] ~= nil then
-        for _, v in pairs(result) do
-            local owned = false
-            if tonumber(v.owned) == 1 then
-                owned = true
-            end
-            local garage = v.garage ~= nil and json.decode(v.garage) or {}
-            Houses[v.name] = {
-                coords = json.decode(v.coords),
-                owned = owned,
-                price = v.price,
-                locked = true,
-                adress = v.label,
-                tier = v.tier,
-                garage = garage,
-                decorations = {},
-            }
-            HouseGarages[v.name] = {
-                label = v.label,
-                takeVehicle = garage,
-            }
-        end
+    local result = MySQL.query.await('SELECT name, label, coords, owned, price, tier, garage FROM houselocations', {}) or {}
+    for _, v in pairs(result) do
+        local garage = v.garage ~= nil and json.decode(v.garage) or {}
+        Houses[v.name] = {
+            coords = json.decode(v.coords),
+            owned = tonumber(v.owned) == 1,
+            price = v.price,
+            locked = true,
+            adress = v.label,
+            tier = v.tier,
+            garage = garage,
+            decorations = {},
+        }
+        HouseGarages[v.name] = {
+            label = v.label,
+            takeVehicle = garage,
+        }
     end
     TriggerClientEvent('qb-garages:client:houseGarageConfig', src, HouseGarages)
     TriggerClientEvent('qb-houses:client:setHouseConfig', src, Houses)
 end
 
+local function getCharacterLimit(license)
+    for _, v in ipairs(Config.PlayersNumberOfCharacters) do
+        if v.license == license then return v.numberOfChars end
+    end
+    return Config.DefaultNumberOfCharacters
+end
+
+-- Other resources get a moment to set up after Vanta:Server:PlayerLoaded. Give up after 10 s so a
+-- player who leaves mid-load (or a resource that never finishes) doesn't leave this thread spinning.
+local function waitForPreload(src)
+    local deadline = GetGameTimer() + 10000
+    while not hasDonePreloading[src] do
+        if GetGameTimer() > deadline or not DoesPlayerExist(tostring(src)) then return false end
+        Wait(10)
+    end
+    return true
+end
+
+local function logLoaded(src, citizenid)
+    local discord = Core.Functions.GetIdentifier(src, 'discord')
+    TriggerEvent(Integrations.LogEvent, 'joinleave', 'Loaded', 'green',
+        ('**%s** (<@%s> | ||%s|| | %s | %s | %s) loaded..'):format(
+            GetPlayerName(src),
+            discord and discord:gsub('discord:', '') or 'unknown', -- crashed for players without Discord linked
+            Core.Functions.GetIdentifier(src, 'ip') or 'undefined',
+            Core.Functions.GetIdentifier(src, 'license') or 'undefined',
+            citizenid, src))
+end
+
+-- Character creation input comes straight from the client, so only these fields are taken from it and
+-- each one is checked. The rest of charinfo (phone, bank account) is generated by the core; it used to
+-- accept whatever the client sent, including another player's phone number or account.
+local function trimmed(value)
+    if type(value) ~= 'string' then return nil end
+    return (value:gsub('[%c<>]', ''):match('^%s*(.-)%s*$'))
+end
+
+local function validName(value)
+    value = trimmed(value)
+    local length = value and utf8.len(value)
+    if not length or length < 2 or length > 16 then return nil end
+    return value
+end
+
+local function sanitizeNewCharacter(data)
+    if type(data) ~= 'table' then return nil end
+    local firstname, lastname = validName(data.firstname), validName(data.lastname)
+    local birthdate = trimmed(data.birthdate)
+    local nationality = trimmed(data.nationality)
+    local gender = tonumber(data.gender)
+    if not firstname or not lastname then return nil end
+    if not birthdate or not birthdate:match('^%d%d%d%d%-%d%d%-%d%d$') then return nil end
+    if gender ~= 0 and gender ~= 1 then return nil end
+    if not nationality or nationality == '' or utf8.len(nationality) == nil or utf8.len(nationality) > 50 then return nil end
+    if not Config.customNationality and not validCountries[nationality] then return nil end
+    return {
+        firstname = firstname,
+        lastname = lastname,
+        birthdate = birthdate,
+        gender = gender,
+        nationality = nationality,
+    }
+end
+
 -- Commands
 
-QBCore.Commands.Add('logout', Lang:t('commands.logout_description'), {}, false, function(source)
+Core.Commands.Add('logout', Lang:t('commands.logout_description'), {}, false, function(source)
     local src = source
-    QBCore.Player.Logout(src)
-    TriggerClientEvent('qb-multicharacter:client:chooseChar', src)
+    Core.Player.Logout(src)
+    TriggerClientEvent('vanta-multicharacter:client:chooseChar', src)
 end, 'admin')
 
-QBCore.Commands.Add('closeNUI', Lang:t('commands.closeNUI_description'), {}, false, function(source)
-    local src = source
-    TriggerClientEvent('qb-multicharacter:client:closeNUI', src)
+Core.Commands.Add('closeNUI', Lang:t('commands.closeNUI_description'), {}, false, function(source)
+    TriggerClientEvent('vanta-multicharacter:client:closeNUI', source)
 end)
+
+Core.Commands.Add('deletechar', Lang:t('commands.deletechar_description'), { { name = Lang:t('commands.citizenid'), help = Lang:t('commands.citizenid_help') } }, false, function(source, args)
+    if args and args[1] then
+        Core.Player.ForceDeleteCharacter(tostring(args[1]))
+        TriggerClientEvent('Vanta:Notify', source, Lang:t('notifications.deleted_other_char', { citizenid = tostring(args[1]) }))
+    else
+        TriggerClientEvent('Vanta:Notify', source, Lang:t('notifications.forgot_citizenid'), 'error')
+    end
+end, 'god')
 
 -- Events
 
-AddEventHandler('QBCore:Server:PlayerLoaded', function(Player)
+AddEventHandler('Vanta:Server:PlayerLoaded', function(Player)
+    local src = Player.PlayerData.source
     Wait(1000) -- 1 second should be enough to do the preloading in other resources
-    hasDonePreloading[Player.PlayerData.source] = true
+    hasDonePreloading[src] = true
 end)
 
-AddEventHandler('QBCore:Server:OnPlayerUnload', function(src)
+AddEventHandler('Vanta:Server:OnPlayerUnload', function(src)
     hasDonePreloading[src] = false
 end)
 
-RegisterNetEvent('qb-multicharacter:server:disconnect', function()
-    local src = source
-    DropPlayer(src, Lang:t('commands.droppedplayer'))
+AddEventHandler('playerDropped', function()
+    hasDonePreloading[source] = nil
 end)
 
-RegisterNetEvent('qb-multicharacter:server:loadUserData', function(cData)
+RegisterNetEvent('vanta-multicharacter:server:disconnect', function()
+    DropPlayer(source, Lang:t('misc.droppedplayer'))
+end)
+
+RegisterNetEvent('vanta-multicharacter:server:loadUserData', function(citizenid)
     local src = source
-    if QBCore.Player.Login(src, cData.citizenid) then
-        repeat
-            Wait(10)
-        until hasDonePreloading[src]
-        print('^2[qb-core]^7 ' .. GetPlayerName(src) .. ' (Citizen ID: ' .. cData.citizenid .. ') has successfully loaded!')
-        QBCore.Commands.Refresh(src)
-        loadHouseData(src)
-        if Config.SkipSelection then
-            local coords = json.decode(cData.position)
-            TriggerClientEvent('qb-multicharacter:client:spawnLastLocation', src, coords, cData)
-        else
-            if GetResourceState('qb-apartments') == 'started' then
-                TriggerClientEvent('apartments:client:setupSpawnUI', src, cData)
-            else
-                TriggerClientEvent('qb-spawn:client:setupSpawns', src, cData, false, nil)
-                TriggerClientEvent('qb-spawn:client:openUI', src, true)
-            end
-        end
-        TriggerEvent('qb-log:server:CreateLog', 'joinleave', 'Loaded', 'green', '**' .. GetPlayerName(src) .. '** (<@' .. (QBCore.Functions.GetIdentifier(src, 'discord'):gsub('discord:', '') or 'unknown') .. '> |  ||' .. (QBCore.Functions.GetIdentifier(src, 'ip') or 'undefined') .. '|| | ' .. (QBCore.Functions.GetIdentifier(src, 'license') or 'undefined') .. ' | ' .. cData.citizenid .. ' | ' .. src .. ') loaded..')
+    if type(citizenid) ~= 'string' then return end
+    if Core.Functions.GetPlayer(src) then return end -- already playing a character
+    if not Core.Player.Login(src, citizenid) then return end -- Login also checks the character is theirs
+    if not waitForPreload(src) then return end
+
+    local Player = Core.Functions.GetPlayer(src)
+    if not Player then return end
+    print(('^2[%s]^7 %s (Citizen ID: %s) has successfully loaded!'):format(resourceName, GetPlayerName(src), citizenid))
+    Core.Commands.Refresh(src)
+    loadHouseData(src)
+
+    -- Only what the spawn and apartment resources need, built from the server's own data
+    local cData = { citizenid = citizenid, cid = Player.PlayerData.cid, charinfo = Player.PlayerData.charinfo }
+    if Config.SkipSelection then
+        -- the server's saved position, not one the client sends
+        TriggerClientEvent('vanta-multicharacter:client:spawnLastLocation', src, Player.PlayerData.position, cData)
+    elseif GetResourceState('qb-apartments') == 'started' then
+        TriggerClientEvent('apartments:client:setupSpawnUI', src, cData)
+    else
+        TriggerClientEvent('vanta-spawn:client:setupSpawns', src, cData, false, nil)
+        TriggerClientEvent('vanta-spawn:client:openUI', src, true)
     end
+    logLoaded(src, citizenid)
 end)
 
-RegisterNetEvent('qb-multicharacter:server:createCharacter', function(data)
+RegisterNetEvent('vanta-multicharacter:server:createCharacter', function(data)
     local src = source
-    local newData = {}
-    newData.cid = data.cid
-    newData.charinfo = data
-    if QBCore.Player.Login(src, false, newData) then
-        repeat
-            Wait(10)
-        until hasDonePreloading[src]
-        if GetResourceState('qb-apartments') == 'started' and Apartments.Starting then
-            local randbucket = (GetPlayerPed(src) .. math.random(1, 999))
-            SetPlayerRoutingBucket(src, randbucket)
-            print('^2[qb-core]^7 ' .. GetPlayerName(src) .. ' has successfully loaded!')
-            QBCore.Commands.Refresh(src)
-            loadHouseData(src)
-            TriggerClientEvent('qb-multicharacter:client:closeNUI', src)
-            TriggerClientEvent('apartments:client:setupSpawnUI', src, newData)
-            GiveStarterItems(src)
-        else
-            print('^2[qb-core]^7 ' .. GetPlayerName(src) .. ' has successfully loaded!')
-            QBCore.Commands.Refresh(src)
-            loadHouseData(src)
-            TriggerClientEvent('qb-multicharacter:client:closeNUIdefault', src)
-            GiveStarterItems(src)
-            TriggerEvent('apartments:client:SetHomeBlip', nil)
-        end
+    if Core.Functions.GetPlayer(src) then return end
+
+    local charinfo = sanitizeNewCharacter(data)
+    if not charinfo then
+        TriggerClientEvent('Vanta:Notify', src, Lang:t('notifications.invalid_character'), 'error')
+        -- the UI has already faded out and hidden itself; bring the selection screen back
+        return TriggerClientEvent('vanta-multicharacter:client:chooseChar', src)
     end
+
+    -- Slot checks happen here, not only in the UI: a client could call this event directly.
+    local license = Core.Functions.GetIdentifier(src, 'license')
+    local limit = getCharacterLimit(license)
+    local cid = math.tointeger(tonumber(data.cid))
+    if not cid or cid < 1 or cid > limit then return end
+    local existing = MySQL.query.await('SELECT cid FROM players WHERE license = ?', { license }) or {}
+    if #existing >= limit then return end
+    for i = 1, #existing do
+        if tonumber(existing[i].cid) == cid then return end
+    end
+
+    if not Core.Player.Login(src, false, { cid = cid, charinfo = charinfo }) then return end
+    if not waitForPreload(src) then return end
+
+    print(('^2[%s]^7 %s has successfully loaded!'):format(resourceName, GetPlayerName(src)))
+    Core.Commands.Refresh(src)
+    loadHouseData(src)
+    if GetResourceState('qb-apartments') == 'started' and Config.StartingApartment then
+        SetPlayerRoutingBucket(src, 10000 + src) -- private world while picking an apartment; qb-apartments resets it
+        TriggerClientEvent('vanta-multicharacter:client:closeNUI', src)
+        TriggerClientEvent('apartments:client:setupSpawnUI', src, { citizenid = Core.Functions.GetPlayer(src).PlayerData.citizenid, cid = cid, charinfo = charinfo })
+    else
+        TriggerClientEvent('vanta-multicharacter:client:closeNUIdefault', src)
+        TriggerClientEvent('apartments:client:SetHomeBlip', src, nil)
+    end
+    GiveStarterItems(src)
 end)
 
-RegisterNetEvent('qb-multicharacter:server:deleteCharacter', function(citizenid)
+RegisterNetEvent('vanta-multicharacter:server:deleteCharacter', function(citizenid)
     local src = source
-    if not Config.EnableDeleteButton then return end
-    QBCore.Player.DeleteCharacter(src, citizenid)
-    TriggerClientEvent('QBCore:Notify', src, Lang:t('notifications.char_deleted'), 'success')
+    if not Config.EnableDeleteButton or type(citizenid) ~= 'string' then return end
+    Core.Player.DeleteCharacter(src, citizenid) -- checks the character belongs to this player
+    TriggerClientEvent('Vanta:Notify', src, Lang:t('notifications.char_deleted'), 'success')
 end)
 
 -- Callbacks
 
-QBCore.Functions.CreateCallback('qb-multicharacter:server:GetUserCharacters', function(source, cb)
-    local src = source
-    local license = QBCore.Functions.GetIdentifier(src, 'license')
-
-    MySQL.query('SELECT * FROM players WHERE license = ?', { license }, function(result)
-        cb(result)
-    end)
+Core.Functions.CreateCallback('vanta-multicharacter:server:GetNumberOfCharacters', function(source, cb)
+    local license = Core.Functions.GetIdentifier(source, 'license')
+    cb(getCharacterLimit(license), Countries)
 end)
 
-QBCore.Functions.CreateCallback('qb-multicharacter:server:GetServerLogs', function(_, cb)
-    MySQL.query('SELECT * FROM server_logs', {}, function(result)
-        cb(result)
-    end)
-end)
-
-QBCore.Functions.CreateCallback('qb-multicharacter:server:GetNumberOfCharacters', function(source, cb)
-    local src = source
-    local license = QBCore.Functions.GetIdentifier(src, 'license')
-    local numOfChars = 0
-
-    if next(Config.PlayersNumberOfCharacters) then
-        for _, v in pairs(Config.PlayersNumberOfCharacters) do
-            if v.license == license then
-                numOfChars = v.numberOfChars
-                break
-            else
-                numOfChars = Config.DefaultNumberOfCharacters
-            end
-        end
-    else
-        numOfChars = Config.DefaultNumberOfCharacters
-    end
-    cb(numOfChars, Countries)
-end)
-
-QBCore.Functions.CreateCallback('qb-multicharacter:server:setupCharacters', function(source, cb)
-    local license = QBCore.Functions.GetIdentifier(source, 'license')
-    local plyChars = {}
-    MySQL.query('SELECT * FROM players WHERE license = ?', { license }, function(result)
-        for i = 1, (#result), 1 do
-            result[i].charinfo = json.decode(result[i].charinfo)
-            result[i].money = json.decode(result[i].money)
-            result[i].job = json.decode(result[i].job)
-            plyChars[#plyChars + 1] = result[i]
+-- Only the columns the selection screen shows. It used to send whole rows (metadata, position, inventory).
+Core.Functions.CreateCallback('vanta-multicharacter:server:setupCharacters', function(source, cb)
+    local license = Core.Functions.GetIdentifier(source, 'license')
+    MySQL.query('SELECT citizenid, cid, charinfo, money, job FROM players WHERE license = ?', { license }, function(result)
+        local plyChars = {}
+        for i = 1, #(result or {}) do
+            local row = result[i]
+            row.charinfo = json.decode(row.charinfo)
+            row.money = json.decode(row.money)
+            row.job = json.decode(row.job)
+            plyChars[#plyChars + 1] = row
         end
         cb(plyChars)
     end)
 end)
 
-QBCore.Functions.CreateCallback('qb-multicharacter:server:getSkin', function(_, cb, cid)
-    local result = MySQL.query.await('SELECT * FROM playerskins WHERE citizenid = ? AND active = ?', { cid, 1 })
-    if result[1] ~= nil then
-        cb(result[1].model, result[1].skin)
+-- Restricted to the caller's own characters; it used to return any character's skin.
+Core.Functions.CreateCallback('vanta-multicharacter:server:getSkin', function(source, cb, citizenid)
+    local license = Core.Functions.GetIdentifier(source, 'license')
+    local result = MySQL.single.await([[SELECT ps.model, ps.skin FROM playerskins ps
+        JOIN players p ON p.citizenid = ps.citizenid
+        WHERE ps.citizenid = ? AND ps.active = 1 AND p.license = ?]], { citizenid, license })
+    if result then
+        cb(result.model, result.skin)
     else
         cb(nil)
     end
 end)
-
-QBCore.Commands.Add('deletechar', Lang:t('commands.deletechar_description'), { { name = Lang:t('commands.citizenid'), help = Lang:t('commands.citizenid_help') } }, false, function(source, args)
-    if args and args[1] then
-        QBCore.Player.ForceDeleteCharacter(tostring(args[1]))
-        TriggerClientEvent('QBCore:Notify', source, Lang:t('notifications.deleted_other_char', { citizenid = tostring(args[1]) }))
-    else
-        TriggerClientEvent('QBCore:Notify', source, Lang:t('notifications.forgot_citizenid'), 'error')
-    end
-end, 'god')

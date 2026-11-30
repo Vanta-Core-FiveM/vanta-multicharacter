@@ -7,6 +7,7 @@ Config.CamCoords = vector4(-763.1219, 326.8112, 200, 357.0954)        -- Camera 
 Config.EnableDeleteButton = true                                      -- Define if the player can delete the character or not
 Config.customNationality = false                                      -- Defines if Nationality input is custom of blocked to the list of Countries
 Config.SkipSelection = false                                          -- Skip the spawn selection and spawns the player at the last location
+Config.StartingApartment = true                                       -- New characters pick a starting apartment (only when qb-apartments is running)
 
 Config.DefaultNumberOfCharacters = 5                                  -- Define maximum amount of default characters (maximum 5 characters defined by default)
 Config.PlayersNumberOfCharacters = {                                  -- Define maximum amount of player characters by rockstar license (you can find this license in your server's database in the player table)

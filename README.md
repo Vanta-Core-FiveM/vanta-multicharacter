@@ -1,11 +1,51 @@
-# qb-multicharacter
-Multi Character Feature for QB-Core Framework :people_holding_hands:
+# vanta-multicharacter
 
-Added support for setting default number of characters per player per Rockstar license
+Character selection and creation for [Vanta Core](https://github.com/Vanta-Core-FiveM/vanta-core). Forked from qb-multicharacter.
 
-# License
+## Features
 
-    QBCore Framework
+- Up to 5 characters per player by default, with per-license limits in `config.lua`
+- Character information shown during selection, and optional character deletion
+- New characters are validated on the server: name (2-16 characters), birth date, gender and nationality.
+  Slot limits are enforced on the server too, not only in the UI.
+
+## Requirements
+
+- [vanta-core](https://github.com/Vanta-Core-FiveM/vanta-core)
+- [vanta-spawn](https://github.com/Vanta-Core-FiveM/vanta-spawn), the spawn selector
+- [oxmysql](https://github.com/overextended/oxmysql)
+
+### Optional
+
+These qb resources are used when they are running, through Vanta Core's QBCore compatibility:
+
+- qb-apartments: new characters pick a starting apartment (turn off with `Config.StartingApartment`)
+- qb-clothing: character appearance and the first-character outfit editor
+- qb-weathersync: weather is paused while choosing a character
+- qb-houses / qb-garages: house and garage locations are sent on login
+- the inventory set in Vanta Core's `Config.Integrations.Inventory`: starter items
+
+## Installation
+
+Put this folder in your `resources` directory and add, after `vanta-core`:
+
+```cfg
+ensure vanta-multicharacter
+ensure vanta-spawn
+```
+
+The resource also answers to the `qb-multicharacter` name and its events, so qb resources that call it keep working.
+
+## Credits
+
+Based on qb-multicharacter by the QBCore Framework team and contributors; their history is kept in this repository's git log.
+
+## License
+
+    vanta-multicharacter
+    Copyright (C) 2026 Vanta Core contributors
+
+    Based on qb-multicharacter, QBCore Framework
     Copyright (C) 2021 Joshua Eger
 
     This program is free software: you can redistribute it and/or modify
@@ -20,32 +60,3 @@ Added support for setting default number of characters per player per Rockstar l
 
     You should have received a copy of the GNU General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>
-
-
-## Dependencies
-- [qb-core](https://github.com/qbcore-framework/qb-core)
-- [qb-spawn](https://github.com/qbcore-framework/qb-spawn) - Spawn selector
-- [qb-apartments](https://github.com/qbcore-framework/qb-apartments) - For giving the player a apartment after creating a character.
-- [qb-clothing](https://github.com/qbcore-framework/qb-clothing) - For the character creation and saving outfits.
-- [qb-weathersync](https://github.com/qbcore-framework/qb-weathersync) - For adjusting the weather while player is creating a character.
-
-## Screenshots
-![Character Selection](https://cdn.discordapp.com/attachments/934470871333105674/1014215694394589294/unknown.png)
-![Character Registration](https://cdn.discordapp.com/attachments/934470871333105674/1014215687700488304/unknown.png)
-
-## Features
-- Ability to create up to 5 characters and delete any character.
-- Ability to see character information during selection.
-
-## Installation
-### Manual
-- Download the script and put it in the `[qb]` directory.
-- Add the following code to your server.cfg/resouces.cfg
-```
-ensure qb-core
-ensure qb-multicharacter
-ensure qb-spawn
-ensure qb-apartments
-ensure qb-clothing
-ensure qb-weathersync
-```

@@ -19,7 +19,7 @@ local Translations = {
     },
 
     misc = {
-        ["droppedplayer"] = "Odpojili jste se od QBCore"
+        ["droppedplayer"] = "Odpojili jste se od Vanta Core"
     },
 
     ui = {
@@ -71,7 +71,7 @@ local Translations = {
     }
 }
 
-if GetConvar('qb_locale', 'en') == 'cs' then
+if GetConvar('vanta_locale', GetConvar('qb_locale', 'en')) == 'cs' then
     Lang = Locale:new({
         phrases = Translations,
         warnOnMissing = true,

@@ -1,5 +1,5 @@
 /**
- * Validation utility for QB-Multicharacter
+ * Validation utility for Vanta Multicharacter
  * Handles character creation validation logic
  */
 
