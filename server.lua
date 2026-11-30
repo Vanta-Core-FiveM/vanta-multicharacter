@@ -264,10 +264,12 @@ end)
 -- Restricted to the caller's own characters; it used to return any character's skin.
 Core.Functions.CreateCallback('vanta-multicharacter:server:getSkin', function(source, cb, citizenid)
     local license = Core.Functions.GetIdentifier(source, 'license')
-    local result = MySQL.single.await([[SELECT ps.model, ps.skin FROM playerskins ps
+    -- playerskins belongs to the clothing resource; without it the query errors. Answer "no skin" so the
+    -- preview shows a default ped instead of waiting forever for a reply.
+    local ok, result = pcall(MySQL.single.await, [[SELECT ps.model, ps.skin FROM playerskins ps
         JOIN players p ON p.citizenid = ps.citizenid
         WHERE ps.citizenid = ? AND ps.active = 1 AND p.license = ?]], { citizenid, license })
-    if result then
+    if ok and result then
         cb(result.model, result.skin)
     else
         cb(nil)
