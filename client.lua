@@ -44,7 +44,7 @@ local function initializePedModel(model, data)
         PlaceObjectOnGroundProperly(charPed)
         SetBlockingOfNonTemporaryEvents(charPed, true)
         if data then
-            TriggerEvent('qb-clothing:client:loadPlayerClothing', data, charPed)
+            TriggerEvent('vanta-clothing:client:loadPlayerClothing', data, charPed)
         end
     end)
 end
@@ -154,7 +154,7 @@ registerEvent('vanta-multicharacter:client:closeNUIdefault', function() -- This 
     Wait(500)
     DoScreenFadeIn(250)
     TriggerEvent('qb-weathersync:client:EnableSync')
-    TriggerEvent('qb-clothes:client:CreateFirstCharacter')
+    TriggerEvent('vanta-clothing:client:CreateFirstCharacter')
 end)
 
 registerEvent('vanta-multicharacter:client:closeNUI', function()

@@ -17,10 +17,10 @@ Character selection and creation for [Vanta Core](https://github.com/Vanta-Core-
 
 ### Optional
 
-These qb resources are used when they are running, through Vanta Core's QBCore compatibility:
+These are used when they are running (the qb ones through Vanta Core's QBCore compatibility):
 
 - qb-apartments: new characters pick a starting apartment (turn off with `Config.StartingApartment`)
-- qb-clothing: character appearance and the first-character outfit editor
+- [vanta-clothing](https://github.com/Vanta-Core-FiveM/vanta-clothing): character appearance and the first-character creator
 - qb-weathersync: weather is paused while choosing a character
 - qb-houses / qb-garages: house and garage locations are sent on login
 - the inventory set in Vanta Core's `Config.Integrations.Inventory`: starter items
