@@ -124,11 +124,32 @@ local function sanitizeNewCharacter(data)
     }
 end
 
+-- Character selection happens in a private world (routing bucket) per player. Everyone's real ped waits at
+-- the same hidden spot during selection, so in a shared world players picking characters could hear each
+-- other on proximity voice (pma-voice only voices players in your bucket) and see each other's peds.
+local function selectionBucket(src) return 10000 + src end
+
+local function enterSelection(src)
+    SetPlayerRoutingBucket(src, selectionBucket(src))
+end
+
+AddEventHandler('playerJoining', function()
+    enterSelection(source)
+end)
+
+-- In the world: back to the shared bucket (unless something like an apartment already moved them)
+local function leaveSelection(src)
+    if GetPlayerRoutingBucket(src) == selectionBucket(src) then
+        SetPlayerRoutingBucket(src, 0)
+    end
+end
+
 -- Commands
 
 Core.Commands.Add('logout', Lang:t('commands.logout_description'), {}, false, function(source)
     local src = source
     Core.Player.Logout(src)
+    enterSelection(src)
     TriggerClientEvent('vanta-multicharacter:client:chooseChar', src)
 end, 'admin')
 
@@ -146,6 +167,15 @@ Core.Commands.Add('deletechar', Lang:t('commands.deletechar_description'), { { n
 end, 'god')
 
 -- Events
+
+local function onLoadedInWorld()
+    local src = source
+    if Core.Functions.GetPlayer(src) then leaveSelection(src) end
+end
+RegisterNetEvent('Vanta:Server:OnPlayerLoaded', onLoadedInWorld)
+if Core.Config.Compat and Core.Config.Compat.QBCore then
+    RegisterNetEvent('QBCore:Server:OnPlayerLoaded', onLoadedInWorld) -- qb resources (apartments) still use this name
+end
 
 AddEventHandler('Vanta:Server:PlayerLoaded', function(Player)
     local src = Player.PlayerData.source

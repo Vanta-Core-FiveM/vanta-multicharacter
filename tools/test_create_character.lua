@@ -22,7 +22,9 @@ function DoesPlayerExist() return true end
 function GetGameTimer() return 0 end
 function Wait() end
 function GetPlayerName() return 'Tester' end
-function SetPlayerRoutingBucket() end
+local buckets = {}
+function SetPlayerRoutingBucket(src, b) buckets[src] = b end
+function GetPlayerRoutingBucket(src) return buckets[src] or 0 end
 print = function() end
 Lang = { t = function(_, key) return key end }
 
@@ -138,6 +140,24 @@ check('skip-selection spawns at server position', spawnEvent and spawnEvent.args
 loginCalls = {}
 load({ citizenid = 'ABC12345', position = { x = 0 } })
 check('loadUserData rejects a table instead of a citizen id', #loginCalls == 0)
+
+-- character selection is a private world, so players picking characters can't hear or see each other
+buckets = {}
+source = 11
+localHandlers['playerJoining']()
+source = 12
+localHandlers['playerJoining']()
+check('joining players get their own world', buckets[11] and buckets[12] and buckets[11] ~= buckets[12] and buckets[11] ~= 0)
+players = { [11] = { PlayerData = {} } }
+source = 12
+netHandlers['Vanta:Server:OnPlayerLoaded']()
+check('no character loaded: stays in the private world', buckets[12] ~= 0)
+source = 11
+netHandlers['Vanta:Server:OnPlayerLoaded']()
+check('spawned in: back to the shared world', buckets[11] == 0)
+buckets[11] = 555 -- moved somewhere else (an apartment)
+netHandlers['Vanta:Server:OnPlayerLoaded']()
+check('a bucket set by another resource is left alone', buckets[11] == 555)
 
 realPrint(('%d passed, %d failed'):format(passes, failures))
 os.exit(failures == 0 and 0 or 1)
