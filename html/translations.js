@@ -41,6 +41,26 @@ class TranslationManager {
             invalid_date: "Please enter a valid date of birth.",
             date: "Date of Birth",
             field: "Field",
+
+            // Vanta UI labels (the server's ui.* phrases override these when present)
+            characters_header: "Choose a character",
+            emptyslot: "Empty slot",
+            create_new_character: "Create a new character",
+            slots_summary: "{total} slots · {free} free",
+            play_as: "Play as {name}",
+            play_button: "Play",
+            delete_button: "Delete Character",
+            deletechar_header: "Delete Character",
+            charinfo_header: "Character Information",
+            charinfo_description: "Select a character slot to see all information about your character.",
+            citizen: "Citizen",
+            cash: "Cash",
+            bank: "Bank",
+            born: "Born",
+            new_character: "New character",
+            close: "Close",
+            nationality_search: "Search countries",
+            no_results: "No matches",
         };
     }
 

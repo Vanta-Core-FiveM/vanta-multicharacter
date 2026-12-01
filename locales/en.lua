@@ -24,6 +24,15 @@ local Translations = {
     },
 
     ui = {
+        -- Vanta UI labels ({name}, {total} and {free} are filled in by the page)
+        create_new_character = "Create a new character",
+        slots_summary = "{total} slots · {free} free",
+        play_as = "Play as {name}",
+        citizen = "Citizen",
+        new_character = "New character",
+        close = "Close",
+        nationality_search = "Search countries",
+        no_results = "No matches",
         -- Main
         characters_header = "My Characters",
         emptyslot = "Empty Slot",

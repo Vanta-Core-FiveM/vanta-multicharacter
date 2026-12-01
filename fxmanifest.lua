@@ -30,10 +30,10 @@ ui_page 'html/index.html'
 
 files {
     'html/index.html',
-    'html/style.css',
     'html/reset.css',
-    'html/vue.js',
-    'html/swal2.js',
+    'html/vanta.css',
+    'html/style.css',
+    'html/icons.js',
     'html/profanity.js',
     'html/translations.js',
     'html/validation.js',
