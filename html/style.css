@@ -144,13 +144,12 @@ body.is-preview {
 /* Searchable nationality list */
 .mc-combo { position: relative; }
 .mc-combo__list {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: calc(100% + 6px);
-    z-index: 5;
+    /* placed by app.js (placeCombo) on top of everything, under or above the input */
+    position: fixed;
+    z-index: 1000;
     max-height: 240px;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 4px;
     border-radius: var(--v-radius-sm);
     background: var(--v-panel-solid);

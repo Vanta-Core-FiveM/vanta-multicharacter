@@ -86,7 +86,12 @@ video {
     font: inherit;
     vertical-align: baseline;
     font-family: "Poppins", sans-serif;
-    overflow: hidden !important;
+}
+/* Only the page itself never scrolls. (This used to be `overflow: hidden !important` on every element,
+   which stopped the nationality list and the character list from scrolling.) */
+html,
+body {
+    overflow: hidden;
 }
 /* HTML5 display-role reset for older browsers */
 article,

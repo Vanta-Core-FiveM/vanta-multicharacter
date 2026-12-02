@@ -261,8 +261,32 @@
 
     // ── Nationality: searchable country list, or free text ──
     const natList = $("#natList");
+    // The list lives on <body> and is placed under the input with position: fixed, so the form card can't
+    // clip it and later fields (gender, buttons) can't draw over it.
+    document.body.appendChild(natList);
     let natMatches = [];
     let natActive = -1;
+
+    function placeCombo() {
+        if (natList.hidden) return;
+        const r = inputs.nationality.getBoundingClientRect();
+        const below = window.innerHeight - r.bottom - 12;
+        const above = r.top - 12;
+        const up = below < 180 && above > below; // not enough room below: open upwards
+        const room = Math.max(120, Math.min(260, (up ? above : below) - 6));
+        natList.style.left = `${r.left}px`;
+        natList.style.width = `${r.width}px`;
+        natList.style.maxHeight = `${room}px`;
+        if (up) {
+            natList.style.top = "";
+            natList.style.bottom = `${window.innerHeight - r.top + 6}px`;
+        } else {
+            natList.style.bottom = "";
+            natList.style.top = `${r.bottom + 6}px`;
+        }
+    }
+    window.addEventListener("resize", placeCombo);
+    window.addEventListener("scroll", placeCombo, true); // any scrolling container moves the input
     const useCountryList = () => !state.customNationality && Array.isArray(state.nationalities) && state.nationalities.length > 0;
 
     function setupNationality() {
@@ -286,6 +310,7 @@
                   .join("")
             : `<div class="mc-combo__empty">${esc(t("no_results"))}</div>`;
         natList.hidden = false;
+        placeCombo();
         inputs.nationality.setAttribute("aria-expanded", "true");
         scrollActive();
     }
