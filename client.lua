@@ -182,7 +182,7 @@ end)
 registerEvent('vanta-multicharacter:client:spawnLastLocation', function(coords, cData)
     -- The apartment lookup is only for the home blip. It used to gate the whole spawn, so without
     -- qb-apartments the player was left on a black screen.
-    if GetResourceState('qb-apartments') == 'started' then
+    if (GetResourceState('vanta-apartments') == 'started' or GetResourceState('qb-apartments') == 'started') then
         local apartment = Core.Functions.TriggerCallback('apartments:GetOwnedApartment', cData.citizenid)
         if apartment then
             TriggerEvent('apartments:client:SetHomeBlip', apartment.type)

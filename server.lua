@@ -35,7 +35,7 @@ end
 -- Sends house and house-garage locations to the client; only when a housing resource is installed,
 -- because the houselocations table belongs to it.
 local function loadHouseData(src)
-    if GetResourceState('qb-houses') == 'missing' then return end
+    if (GetResourceState('vanta-houses') == 'missing' and GetResourceState('qb-houses') == 'missing') then return end
     local HouseGarages = {}
     local Houses = {}
     local result = MySQL.query.await('SELECT name, label, coords, owned, price, tier, garage FROM houselocations', {}) or {}
@@ -213,7 +213,7 @@ RegisterNetEvent('vanta-multicharacter:server:loadUserData', function(citizenid)
     if Config.SkipSelection then
         -- the server's saved position, not one the client sends
         TriggerClientEvent('vanta-multicharacter:client:spawnLastLocation', src, Player.PlayerData.position, cData)
-    elseif GetResourceState('qb-apartments') == 'started' then
+    elseif (GetResourceState('vanta-apartments') == 'started' or GetResourceState('qb-apartments') == 'started') then
         TriggerClientEvent('apartments:client:setupSpawnUI', src, cData)
     else
         TriggerClientEvent('vanta-spawn:client:setupSpawns', src, cData, false, nil)
@@ -250,7 +250,7 @@ RegisterNetEvent('vanta-multicharacter:server:createCharacter', function(data)
     print(('^2[%s]^7 %s has successfully loaded!'):format(resourceName, GetPlayerName(src)))
     Core.Commands.Refresh(src)
     loadHouseData(src)
-    if GetResourceState('qb-apartments') == 'started' and Config.StartingApartment then
+    if (GetResourceState('vanta-apartments') == 'started' or GetResourceState('qb-apartments') == 'started') and Config.StartingApartment then
         SetPlayerRoutingBucket(src, 10000 + src) -- private world while picking an apartment; qb-apartments resets it
         TriggerClientEvent('vanta-multicharacter:client:closeNUI', src)
         TriggerClientEvent('apartments:client:setupSpawnUI', src, { citizenid = Core.Functions.GetPlayer(src).PlayerData.citizenid, cid = cid, charinfo = charinfo })
